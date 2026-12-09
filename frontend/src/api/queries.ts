@@ -22,6 +22,9 @@ import type {
   DispatchView,
   NewWorker,
   WorkerChange,
+  Mutawif,
+  MutawifChange,
+  NewMutawif,
 } from "../domain/types";
 import type { StaffAction } from "../domain/bookings";
 import type { RafeeqLang } from "../rafeeq/help";
@@ -409,6 +412,49 @@ export function useDecideBooking(id: string) {
 }
 
 /* ---- the roster and the dispatcher ---- */
+
+export function useMutawifs(enabled = true) {
+  const { source } = useSession();
+  return useQuery({ queryKey: ["mutawifs"], queryFn: () => source.mutawifs(), enabled });
+}
+
+export function useSaveMutawif() {
+  const { source } = useSession();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (x: { id?: string; m: NewMutawif | MutawifChange }) =>
+      x.id ? source.updateMutawif(x.id, x.m as MutawifChange) : source.addMutawif(x.m as NewMutawif),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["mutawifs"] });
+      void qc.invalidateQueries({ queryKey: ["groups"] });
+      void qc.invalidateQueries({ queryKey: ["group"] });
+    },
+  });
+}
+
+/** Make or stop a Mutawif's link or badge. A made one comes back this once. */
+export function useMutawifStep() {
+  const { source } = useSession();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (x: { id: string; what: "link" | "card"; stop?: boolean }): Promise<{ secret: string | null; mutawif: Mutawif }> => {
+      if (x.what === "link") {
+        if (x.stop) return { secret: null, mutawif: await source.stopMutawifLink(x.id) };
+        const r = await source.mutawifLink(x.id);
+        return { secret: r.token, mutawif: r.mutawif };
+      }
+      if (x.stop) return { secret: null, mutawif: await source.stopMutawifCard(x.id) };
+      const r = await source.mutawifCard(x.id);
+      return { secret: r.code, mutawif: r.mutawif };
+    },
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["mutawifs"] }),
+  });
+}
+
+export function useGroupHeadcounts(groupId: string) {
+  const { source } = useSession();
+  return useQuery({ queryKey: ["headcounts", groupId], queryFn: () => source.groupHeadcounts(groupId), refetchInterval: 30_000 });
+}
 
 export function useWorkers() {
   const { source } = useSession();

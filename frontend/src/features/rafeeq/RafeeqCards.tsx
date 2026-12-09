@@ -17,7 +17,7 @@ export function cardLink(token: string): string {
 }
 
 /** A QR code as plain SVG, black on a white quiet zone, so it scans from paper or a screen in either theme. */
-export function QrCode({ text, label }: { text: string; label: string }) {
+export function QrCode({ text, label, className }: { text: string; label: string; className?: string }) {
   const { n, d } = useMemo(() => {
     const qr = qrcode(0, "M");
     qr.addData(text);
@@ -28,7 +28,7 @@ export function QrCode({ text, label }: { text: string; label: string }) {
     return { n, d };
   }, [text]);
   return (
-    <svg className={c.qr} viewBox={`-4 -4 ${n + 8} ${n + 8}`} role="img" aria-label={label} shapeRendering="crispEdges">
+    <svg className={className ?? c.qr} viewBox={`-4 -4 ${n + 8} ${n + 8}`} role="img" aria-label={label} shapeRendering="crispEdges">
       <rect x={-4} y={-4} width={n + 8} height={n + 8} fill="#fff" />
       <path d={d} fill="#000" />
     </svg>

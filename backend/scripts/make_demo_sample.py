@@ -342,6 +342,26 @@ WORKERS = [
 ]
 
 
+# Mutawifs: invented guides, each travelling with groups in the Kingdom or about to land.
+# Name, Arabic name, languages, the groups they guide. Phones are invented (+966 50 0000 2NN).
+MUTAWIFS = [
+    ("Abdullah Ghamdi", "عبدالله الغامدي", ["id", "ar"], ["U-ID-0412", "U-ID-0430"]),
+    ("Muhammad Siddiq", "محمد صديق", ["ur", "ar", "en"], ["U-PK-0318", "U-PK-0322"]),
+    ("Hamza Idris", "حمزة إدريس", ["en", "ar"], ["U-GB-0044"]),
+    ("Mustafa Demir", "مصطفى دمير", ["tr", "ar"], ["U-TR-0155", "U-EG-0207"]),
+    ("Ibrahim Sani", "إبراهيم ساني", ["ha", "en", "ar"], ["U-NG-0090", "U-NG-0095"]),
+]
+
+# A headcount already taken: group, place, note, minutes ago, and who was not there (positions in the group).
+# The Jakarta pilgrim missing at the bus is the one the group leader reported lost (INCIDENTS above).
+HEADCOUNTS = [
+    ("U-ID-0412", "bus", "Prophet's Mosque, after Isha", 35, [12]),
+]
+
+# Pilgrims in the Kingdom carry a Saudi SIM: an invented number, so the Mutawif's page has someone to call.
+IN_KINGDOM = ("arrived", "in_makkah", "in_madinah")
+
+
 def main() -> None:
     rng = random.Random(1448)
     groups, pilgrims, seen = [], [], set()
@@ -393,6 +413,9 @@ def main() -> None:
                 "language": "en" if cc == "NG" and i % 3 == 0 else LANGUAGE[cc], "flight": flight,
                 "visa_ends_in_days": visa,
             })
+    for n, p in enumerate(pilgrims):
+        if p["status"] in IN_KINGDOM:
+            p["phone"] = f"+966 56 {n // 10000:03d} {n % 10000:04d}"
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps({
         "operator": {"slug": "duyuf-demo", "name": "Duyuf (demonstration)", "name_ar": "ضيوف (عرض توضيحي)"},
@@ -413,6 +436,10 @@ def main() -> None:
         "venues": venues(),
         "workers": [{"name": n, "name_ar": a, "phone": f"+966 50 0000 1{i:02d}", "roles": r, "languages": l,
                      "airports": ap} for i, (n, a, r, l, ap) in enumerate(WORKERS)],
+        "mutawifs": [{"name": n, "name_ar": a, "phone": f"+966 50 0000 2{i:02d}", "languages": l, "groups": g}
+                     for i, (n, a, l, g) in enumerate(MUTAWIFS)],
+        "headcounts": [{"group_code": g, "place": pl, "note": note, "minutes_ago": ago, "absent": absent}
+                       for g, pl, note, ago, absent in HEADCOUNTS],
         "bookings": [{**dict(zip(("group_code", "pilgrim_index", "venue", "days_ahead", "time", "nights", "people",
                                   "status", "amount", "note"), b)), **BOOKING_ROOMS.get(i, {})}
                      for i, b in enumerate(BOOKINGS)],

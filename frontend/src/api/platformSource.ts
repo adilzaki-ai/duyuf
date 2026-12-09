@@ -46,6 +46,7 @@ import type {
 } from "../domain/types";
 import type { StaffAction } from "../domain/bookings";
 import type { DispatchNote, DispatchSettings, DispatchView, NewWorker, Worker, WorkerChange } from "../domain/types";
+import type { Headcount, Mutawif, MutawifChange, NewMutawif } from "../domain/types";
 import type { RafeeqLang } from "../rafeeq/help";
 import type { DataSource } from "./dataSource";
 import { HttpClient, type HttpOptions } from "./http";
@@ -288,6 +289,38 @@ export class PlatformSource implements DataSource {
 
   decideBooking(id: string, action: StaffAction, amount?: number | null, note?: string | null) {
     return this.http.post<StaffBooking>(`/v1/bookings/${encodeURIComponent(id)}/decide`, { action, amount: amount ?? null, note: note || null });
+  }
+
+  async mutawifs() {
+    return (await this.http.get<{ mutawifs: Mutawif[] }>("/v1/mutawifs")).mutawifs;
+  }
+
+  addMutawif(m: NewMutawif) {
+    return this.http.post<Mutawif>("/v1/mutawifs", m);
+  }
+
+  updateMutawif(id: string, change: MutawifChange) {
+    return this.http.patch<Mutawif>(`/v1/mutawifs/${encodeURIComponent(id)}`, change);
+  }
+
+  mutawifLink(id: string) {
+    return this.http.post<{ token: string; mutawif: Mutawif }>(`/v1/mutawifs/${encodeURIComponent(id)}/link`);
+  }
+
+  stopMutawifLink(id: string) {
+    return this.http.delete<Mutawif>(`/v1/mutawifs/${encodeURIComponent(id)}/link`);
+  }
+
+  mutawifCard(id: string) {
+    return this.http.post<{ code: string; mutawif: Mutawif }>(`/v1/mutawifs/${encodeURIComponent(id)}/card`);
+  }
+
+  stopMutawifCard(id: string) {
+    return this.http.delete<Mutawif>(`/v1/mutawifs/${encodeURIComponent(id)}/card`);
+  }
+
+  async groupHeadcounts(groupId: string) {
+    return (await this.http.get<{ headcounts: Headcount[] }>(`/v1/groups/${encodeURIComponent(groupId)}/headcounts`)).headcounts;
   }
 
   async workers() {

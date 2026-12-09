@@ -60,6 +60,11 @@ export interface Group {
   departure_date: string | null;
   leader_name: string | null;
   leader_phone: string | null;
+  /** the Mutawif who travels with the group, if one is named */
+  mutawif_id?: string | null;
+  mutawif_name?: string | null;
+  mutawif_name_ar?: string | null;
+  mutawif_phone?: string | null;
   pilgrims: number;
   by_status: Partial<Record<Status, number>>;
 }
@@ -324,7 +329,7 @@ export interface NewGroup {
 
 export type GroupChange = Partial<
   Pick<NewGroup, "name" | "arrival_date" | "departure_date" | "leader_name" | "leader_phone"> &
-    Pick<Group, "meeting_name" | "meeting_lat" | "meeting_lon">
+    Pick<Group, "meeting_name" | "meeting_lat" | "meeting_lon" | "mutawif_id">
 >;
 
 export interface NewPilgrim {
@@ -823,4 +828,40 @@ export interface DispatchNote {
   summary: string | null;
   items: { gap: number; note: string }[];
   model: string | null;
+}
+
+/** A Mutawif: the guide who travels with groups. Their link and badge are shown once, when made. */
+export interface Mutawif {
+  id: string;
+  name: string;
+  name_ar: string | null;
+  phone: string;
+  languages: string[];
+  /** a small JPEG as a data URL, for the badge */
+  photo: string | null;
+  active: boolean;
+  note: string | null;
+  link_issued_at: string | null;
+  link_last_used_at: string | null;
+  card_issued_at: string | null;
+  groups: { id: string; code: string; name: string }[];
+}
+
+export type NewMutawif = Pick<Mutawif, "name" | "name_ar" | "phone" | "languages" | "photo" | "active" | "note">;
+export type MutawifChange = Partial<NewMutawif>;
+
+/** A count of a group, as the staff screen shows it; `missing` only on the newest. */
+export interface Headcount {
+  id: string;
+  group_id: string;
+  place: import("./headcount").Place;
+  note: string | null;
+  expected: number;
+  here: number;
+  started_by: string;
+  started_at: string;
+  finished_at: string | null;
+  reported: number | null;
+  mutawif: string | null;
+  missing: { id: string; full_name: string; full_name_ar: string | null }[];
 }

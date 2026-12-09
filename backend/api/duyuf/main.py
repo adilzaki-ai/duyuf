@@ -22,10 +22,10 @@ from fastapi.responses import JSONResponse
 from .core.auth import Identity, identity
 from .core.db import PoolUnavailable, healthy
 from .core.jobs import run_forever, weather_forever
-from .routers import (ai, analyst, arrivals, bookings, dispatch, groups, health, imports, incidents, overview, pilgrims, rafeeq,
+from .routers import (ai, analyst, arrivals, bookings, dispatch, groups, health, imports, incidents, mutawif, overview, pilgrims, rafeeq,
                       resources, session, staff)
 
-VERSION = "0.13.0"
+VERSION = "0.14.0"
 
 @asynccontextmanager
 async def _lifespan(_: FastAPI):
@@ -95,6 +95,7 @@ app.include_router(health.router)
 app.include_router(ai.router)
 app.include_router(bookings.router)
 app.include_router(dispatch.router)
+app.include_router(mutawif.router)
 
 
 @app.get("/health", tags=["platform"])

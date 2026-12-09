@@ -6,6 +6,8 @@ import { allowedActions, incidentRefusal, type IncidentAction, type IncidentKind
 import { blockOf, load, onShift, shortOf } from "../domain/plan";
 import { CONFIRMED, HOLDING, plan as dispatchPlan, type PlanGap, type Role } from "../domain/dispatch";
 import { MOVES, refusal, STATUSES, type Status } from "../domain/journey";
+import type { Headcount, Mutawif, MutawifChange, NewMutawif } from "../domain/types";
+import type { Place } from "../domain/headcount";
 import type {
   AiAdvice,
   AiBrief,
@@ -215,6 +217,10 @@ export class MockSource implements DataSource {
         meeting_name: g.meeting?.name ?? null,
         meeting_lat: g.meeting?.lat ?? null,
         meeting_lon: g.meeting?.lon ?? null,
+        mutawif_id: (() => {
+          const i = sample.mutawifs.findIndex((m) => m.groups.includes(g.code));
+          return i < 0 ? null : `mu-${i}`;
+        })(),
       });
     }
     sample.resources.forEach((r, i) => {
@@ -354,7 +360,8 @@ export class MockSource implements DataSource {
       pilgrims += 1;
       by_status[p.status] = (by_status[p.status] ?? 0) + 1;
     }
-    return { ...g, pilgrims, by_status };
+    const m = g.mutawif_id ? this.mtw().get(g.mutawif_id) : undefined;
+    return { ...g, mutawif_name: m?.name ?? null, mutawif_name_ar: m?.name_ar ?? null, mutawif_phone: m?.phone ?? null, pilgrims, by_status };
   }
 
   async overview(): Promise<Overview> {
@@ -719,6 +726,8 @@ export class MockSource implements DataSource {
     const g = this.groupsById.get(id);
     if (!g) throw new DataSourceError("no such group", { status: 404 });
     const next = { ...g, ...change };
+    if (next.mutawif_id && !this.mtw().has(next.mutawif_id))
+      throw new DataSourceError("a value is not in the form expected: no such Mutawif", { status: 422 });
     if (next.arrival_date && next.departure_date && next.departure_date < next.arrival_date)
       throw new DataSourceError("a value is not in the form expected: it leaves before it arrives", { status: 400 });
     if ((next.meeting_lat == null) !== (next.meeting_lon == null) || (next.meeting_lat != null && !next.meeting_name))
@@ -1595,6 +1604,133 @@ export class MockSource implements DataSource {
       "Explain this plan to the supervisor who will approve it.",
     );
     return { summary: out.summary ?? null, items: (out.items ?? []).filter((x) => x.gap >= 1 && x.gap <= situation.gaps.length), model: "Claude (in the viewer)" };
+  }
+
+  /* ---- Mutawifs: their links and badges open the sample Mutawif page, which reads sample/demo.json ---- */
+
+  private mutawifState: Map<string, Omit<Mutawif, "groups">> | null = null;
+
+  private mtw() {
+    if (this.mutawifState) return this.mutawifState;
+    this.mutawifState = new Map(
+      sample.mutawifs.map((m, i) => [
+        `mu-${i}`,
+        {
+          id: `mu-${i}`,
+          name: m.name,
+          name_ar: m.name_ar,
+          phone: m.phone,
+          languages: m.languages,
+          photo: null,
+          active: true,
+          note: null,
+          link_issued_at: null,
+          link_last_used_at: null,
+          card_issued_at: null,
+        },
+      ]),
+    );
+    return this.mutawifState;
+  }
+
+  private mutawifView(id: string): Mutawif {
+    const m = this.mtw().get(id);
+    if (!m) throw new DataSourceError("no such Mutawif", { status: 404 });
+    const groups = [...this.groupsById.values()]
+      .filter((g) => g.mutawif_id === id)
+      .sort((a, b) => (a.arrival_date ?? "9").localeCompare(b.arrival_date ?? "9") || a.code.localeCompare(b.code))
+      .map((g) => ({ id: g.id, code: g.code, name: g.name }));
+    return { ...m, groups };
+  }
+
+  private checkMutawif(m: Partial<NewMutawif>, id?: string) {
+    if (m.phone !== undefined && !/^\+?[0-9 ]{8,20}$/.test(m.phone))
+      throw new DataSourceError("a value is not in the form expected: phone", { status: 422 });
+    if (m.phone && [...this.mtw().values()].some((x) => x.id !== id && x.phone.replace(/\s/g, "") === m.phone!.replace(/\s/g, "")))
+      throw new DataSourceError("already exists: someone with this phone number", { status: 409 });
+  }
+
+  async mutawifs(): Promise<Mutawif[]> {
+    return [...this.mtw().keys()]
+      .map((id) => this.mutawifView(id))
+      .sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name));
+  }
+
+  async addMutawif(m: NewMutawif): Promise<Mutawif> {
+    this.checkMutawif(m);
+    const id = `mu-new-${this.mtw().size}`;
+    this.mtw().set(id, { ...m, id, link_issued_at: null, link_last_used_at: null, card_issued_at: null });
+    return this.mutawifView(id);
+  }
+
+  async updateMutawif(id: string, change: MutawifChange): Promise<Mutawif> {
+    const m = this.mtw().get(id);
+    if (!m) throw new DataSourceError("no such Mutawif", { status: 404 });
+    this.checkMutawif(change, id);
+    const off = change.active === false ? { link_issued_at: null, card_issued_at: null } : {};
+    this.mtw().set(id, { ...m, ...change, ...off });
+    return this.mutawifView(id);
+  }
+
+  private liveMutawif(id: string) {
+    const m = this.mutawifView(id);
+    if (!m.active) throw new DataSourceError("this Mutawif is switched off; switch them on first", { status: 409 });
+    return m;
+  }
+
+  async mutawifLink(id: string) {
+    const m = this.liveMutawif(id);
+    this.mtw().set(id, { ...this.mtw().get(id)!, link_issued_at: this.now(), link_last_used_at: null });
+    const token = `mw_sample.${workPayload({ n: m.name, na: m.name_ar, g: m.groups.map((g) => g.code).join(","), o: sample.operator.name, oa: sample.operator.name_ar })}`;
+    return { token, mutawif: this.mutawifView(id) };
+  }
+
+  async stopMutawifLink(id: string) {
+    this.mutawifView(id);
+    this.mtw().set(id, { ...this.mtw().get(id)!, link_issued_at: null });
+    return this.mutawifView(id);
+  }
+
+  async mutawifCard(id: string) {
+    const m = this.liveMutawif(id);
+    this.mtw().set(id, { ...this.mtw().get(id)!, card_issued_at: this.now() });
+    /* the sample's badge carries who it is; a photo is too big for a QR code, so the sample page shows initials */
+    const code = `mv_sample.${workPayload({ n: m.name, na: m.name_ar, g: m.groups.map((g) => g.code).join(","), l: m.languages.join(","), o: sample.operator.name, oa: sample.operator.name_ar })}`;
+    return { code, mutawif: this.mutawifView(id) };
+  }
+
+  async stopMutawifCard(id: string) {
+    this.mutawifView(id);
+    this.mtw().set(id, { ...this.mtw().get(id)!, card_issued_at: null });
+    return this.mutawifView(id);
+  }
+
+  async groupHeadcounts(groupId: string): Promise<Headcount[]> {
+    const g = this.groupsById.get(groupId);
+    if (!g) throw new DataSourceError("no such group", { status: 404 });
+    const m = g.mutawif_id ? this.mtw().get(g.mutawif_id) : undefined;
+    return sample.headcounts
+      .filter((h) => h.group_code === g.code)
+      .map((h, i) => {
+        const on = [...this.people.values()].filter((p) => p.group_id === groupId && p.status !== "departed");
+        const absent = new Set(h.absent.map((k) => this.byPlace.get(`${g.code}|${k}`)));
+        const missing = on.filter((p) => absent.has(p.id)).map((p) => ({ id: p.id, full_name: p.full_name, full_name_ar: p.full_name_ar }));
+        const ended = new Date(this.clock().getTime() - h.minutes_ago * 60_000);
+        return {
+          id: `hc-${i}`,
+          group_id: groupId,
+          place: h.place as Place,
+          note: h.note,
+          expected: on.length,
+          here: on.length - missing.length,
+          started_by: `Mutawif ${m?.name ?? ""}, on Duyuf`,
+          started_at: ksaIso(new Date(ended.getTime() - 6 * 60_000)),
+          finished_at: ksaIso(ended),
+          reported: 0,
+          mutawif: m?.name ?? null,
+          missing,
+        };
+      });
   }
 
   async staff(): Promise<StaffMember[]> {

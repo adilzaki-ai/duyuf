@@ -11,6 +11,7 @@ import { GroupRafeeq } from "../rafeeq/RafeeqCards";
 import { EditGroupForm } from "./GroupForm";
 import { ImportPilgrims } from "./ImportPilgrims";
 import { ReturnLegs } from "./ReturnLegs";
+import { Headcounts } from "./Headcounts";
 
 export function GroupPage() {
   const { id } = useParams();
@@ -87,6 +88,26 @@ export function GroupPage() {
                 {g.leader_phone ?? "—"}
               </span>
             </li>
+            <li>
+              <span>{t("Mutawif")}</span>
+              <span>
+                {g.mutawif_name ? (
+                  <>
+                    {(getLang() === "ar" && g.mutawif_name_ar) || g.mutawif_name}
+                    {g.mutawif_phone && (
+                      <>
+                        {" · "}
+                        <a className={u.mono} dir="ltr" href={`tel:${g.mutawif_phone.replace(/[^\d+]/g, "")}`}>
+                          {g.mutawif_phone}
+                        </a>
+                      </>
+                    )}
+                  </>
+                ) : (
+                  "—"
+                )}
+              </span>
+            </li>
           </ul>
         </section>
         <section className={u.card}>
@@ -95,6 +116,9 @@ export function GroupPage() {
             <JourneyBar by={g.by_status} big legend />
           </div>
         </section>
+      </div>
+      <div style={{ marginTop: 16 }}>
+        <Headcounts groupId={g.id} hasMutawif={!!g.mutawif_id} />
       </div>
       <div style={{ marginTop: 16 }}>
         <ReturnLegs groupId={g.id} leaves={g.departure_date} />

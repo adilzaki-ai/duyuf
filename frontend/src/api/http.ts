@@ -44,8 +44,8 @@ export class HttpClient {
     return this.request<T>("PATCH", path, undefined, body);
   }
 
-  delete(path: string) {
-    return this.request<void>("DELETE", path);
+  delete<T = void>(path: string) {
+    return this.request<T>("DELETE", path);
   }
 
   private async request<T>(method: string, path: string, query?: Query, body?: unknown, timeoutMs?: number): Promise<T> {

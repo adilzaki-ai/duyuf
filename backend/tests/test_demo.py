@@ -63,5 +63,9 @@ def test_reloading_the_demo_does_not_double_its_places_or_roster():
     seed(reset=True)
     with owner_session() as conn:
         n = conn.execute("""SELECT (SELECT count(*) FROM venue v JOIN tenant t ON t.id = v.tenant_id WHERE t.slug = 'duyuf-demo')::int AS v,
-                                   (SELECT count(*) FROM worker w JOIN tenant t ON t.id = w.tenant_id WHERE t.slug = 'duyuf-demo')::int AS w""").fetchone()
-    assert n["v"] == 39 and n["w"] == 15
+                                   (SELECT count(*) FROM worker w JOIN tenant t ON t.id = w.tenant_id WHERE t.slug = 'duyuf-demo')::int AS w,
+                                   (SELECT count(*) FROM mutawif m JOIN tenant t ON t.id = m.tenant_id WHERE t.slug = 'duyuf-demo')::int AS m,
+                                   (SELECT count(*) FROM headcount h JOIN tenant t ON t.id = h.tenant_id WHERE t.slug = 'duyuf-demo')::int AS h,
+                                   (SELECT count(*) FROM pilgrim_group g JOIN tenant t ON t.id = g.tenant_id
+                                     WHERE t.slug = 'duyuf-demo' AND g.mutawif_id IS NOT NULL)::int AS guided""").fetchone()
+    assert (n["v"], n["w"], n["m"], n["h"], n["guided"]) == (39, 15, 5, 1, 9)

@@ -20,14 +20,17 @@ const path = location.pathname.slice(import.meta.env.BASE_URL.length - 1);
 const isRafeeq = () => /^\/r\/?$/.test(path) || location.hash.startsWith("#rfq_") || el.dataset.app === "rafeeq";
 /* /w: the page a person opens from a request to cover a shift (#wk_…) */
 const isWork = () => /^\/w\/?$/.test(path) || location.hash.startsWith("#wk_") || el.dataset.app === "work";
+/* /m: a Mutawif's own page (#mw_…), or the page the QR code on their badge opens (#mv_…) */
+const isMutawif = () => /^\/m\/?$/.test(path) || /^#m[wv]_/.test(location.hash) || el.dataset.app === "mutawif";
 
-let showing: "rafeeq" | "work" | "staff" | null = null;
+let showing: "rafeeq" | "work" | "mutawif" | "staff" | null = null;
 function open() {
-  const want = isWork() ? "work" : isRafeeq() ? "rafeeq" : "staff";
+  const want = isWork() ? "work" : isMutawif() ? "mutawif" : isRafeeq() ? "rafeeq" : "staff";
   if (want === showing) return;
   showing = want;
   if (want === "rafeeq") void import("./rafeeq/RafeeqApp").then(({ RafeeqApp }) => show(<RafeeqApp />));
   else if (want === "work") void import("./work/WorkApp").then(({ WorkApp }) => show(<WorkApp />));
+  else if (want === "mutawif") void import("./mutawif/MutawifApp").then(({ MutawifApp }) => show(<MutawifApp />));
   else void import("./app/App").then(({ App }) => show(<App />));
 }
 open();

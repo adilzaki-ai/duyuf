@@ -1,0 +1,19 @@
+{
+ "note": "Shared by backend/api/duyuf/mutawif/headcount.py and frontend/src/domain/headcount.ts.",
+ "cards": [
+  {"text": "https://duyuf.example/r#rfq_Ab3-_x9QwErTyUiOp12", "card": "rfq_Ab3-_x9QwErTyUiOp12"},
+  {"text": "rfq_Ab3-_x9QwErTyUiOp12", "card": "rfq_Ab3-_x9QwErTyUiOp12"},
+  {"text": "  rfq_Ab3-_x9QwErTyUiOp12\n", "card": "rfq_Ab3-_x9QwErTyUiOp12"},
+  {"text": "https://claude.ai/x/index.html#rfq_sample.p-12.ur", "card": "rfq_sample.p-12.ur"},
+  {"text": "https://duyuf.example/m#mv_Zx81", "card": null},
+  {"text": "https://example.com/?ref=xrfq_abcdef", "card": null},
+  {"text": "hello", "card": null},
+  {"text": "", "card": null}
+ ],
+ "tallies": [
+  {"expected": ["a", "b", "c"], "marked": [], "here": 0, "missing": ["a", "b", "c"]},
+  {"expected": ["a", "b", "c"], "marked": ["c", "a"], "here": 2, "missing": ["b"]},
+  {"expected": ["a", "b"], "marked": ["a", "b", "z"], "here": 2, "missing": []},
+  {"expected": [], "marked": [], "here": 0, "missing": []}
+ ]
+}

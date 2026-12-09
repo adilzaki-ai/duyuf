@@ -18,6 +18,7 @@
     "@fontsource/reem-kufi": "5.2.5",
     "@fontsource/space-grotesk": "5.3.0",
     "@tanstack/react-query": "^5.102.8",
+    "jsqr": "1.4.0",
     "leaflet": "1.9.4",
     "qrcode-generator": "2.0.4",
     "react": "^19.2.8",

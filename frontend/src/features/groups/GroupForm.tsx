@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import { useCreateGroup, useUpdateGroup } from "../../api/queries";
+import { useCreateGroup, useMutawifs, useUpdateGroup } from "../../api/queries";
+import { useCan } from "../../app/SessionContext";
 import { u } from "../../design/ui";
 import { countryOptions } from "../../domain/countries";
 import type { Group, GroupKind } from "../../domain/types";
@@ -118,7 +119,11 @@ export function NewGroupForm({ onClose }: { onClose: () => void }) {
 /** The parts of a group that change: name, dates, leader. Code, type, season and country stay as created. */
 export function EditGroupForm({ group, onClose }: { group: Group; onClose: () => void }) {
   const update = useUpdateGroup(group.id);
+  /* the roster holds phone numbers: only those who may read it choose a Mutawif */
+  const canRoster = useCan("roster:read");
+  const mutawifs = useMutawifs(canRoster);
   const [f, setF] = useState({
+    mutawif_id: group.mutawif_id ?? "",
     name: group.name,
     arrival_date: group.arrival_date ?? "",
     departure_date: group.departure_date ?? "",
@@ -143,6 +148,7 @@ export function EditGroupForm({ group, onClose }: { group: Group; onClose: () =>
         meeting_name: place ? f.meeting_name.trim() || null : null,
         meeting_lat: place?.lat ?? null,
         meeting_lon: place?.lon ?? null,
+        ...(canRoster ? { mutawif_id: f.mutawif_id || null } : {}),
       },
       { onSuccess: onClose },
     );
@@ -172,6 +178,21 @@ export function EditGroupForm({ group, onClose }: { group: Group; onClose: () =>
           {t("Leader phone")}
           <input type="tel" value={f.leader_phone} dir="ltr" onChange={set("leader_phone")} />
         </label>
+        {canRoster && (
+          <label>
+            {t("Mutawif")}
+            <select value={f.mutawif_id} onChange={set("mutawif_id")}>
+              <option value="">{t("None")}</option>
+              {(mutawifs.data ?? [])
+                .filter((x) => x.active || x.id === f.mutawif_id)
+                .map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.name}
+                  </option>
+                ))}
+            </select>
+          </label>
+        )}
         <label>
           {t("Meeting point")}
           <input value={f.meeting_name} placeholder={t("e.g. Hotel lobby")} required={!!f.meeting_place.trim()} onChange={set("meeting_name")} />
