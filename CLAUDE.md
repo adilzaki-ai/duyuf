@@ -101,6 +101,32 @@ database and ports. Never touch Sky Logics from here.
   Lists in `bookings/flow.py` ↔ `rafeeq/rooms.ts` (test reads the Python). The
   platform refuses a room type the hotel lacks and rooms that sleep fewer than
   the party; a pilgrim may ask for any accessibility need (staff check).
+- Dispatcher (0019, `dispatch/`, `routers/dispatch.py`): a roster (`worker`)
+  covers board gaps. Rule in `dispatch/planner.py` ↔ `domain/dispatch.ts`; both
+  run `sample/dispatch_cases.json`. Modes Off / Approve (one proposed plan) /
+  Automatic, per operator (`dispatch_setting`); `core/jobs.py` runs a round
+  every minute (expire, plan or ask, clear links of ended shifts). A roster
+  shift counts on the board by people holding it (asked/accepted/arrived);
+  `waiting` = asked but not yet yes. Each request has a personal link
+  `/w#wk_…` (WorkerLink in core/auth.py; token kept until the shift ends) to
+  accept/decline/"I'm here". No SMS/WhatsApp provider: staff tap "Send on
+  WhatsApp" (sent_at). AI explains a plan (prompts.DISPATCH, roles and counts
+  only). Scopes roster:read/write, dispatch:approve.
+- Mutawif (0020, `mutawif/headcount.py`, `routers/mutawif.py`; front end
+  `features/mutawif/`, `mutawif/` = the phone page at /m). Two secrets per
+  Mutawif, hashes only (app role cannot read them): `mw_` link opens their page
+  (their groups, pilgrims' phones, calls for help from their groups, headcounts);
+  `mv_` badge code only says whose badge it is (no phones, no pilgrims). New one
+  stops old; switching off stops both. Headcount scans Rafeeq cards (card hash
+  read as owner, `core/auth.card_pilgrim`) or taps names; finish can open one
+  urgent "lost" incident per missing pilgrim (skips anyone already open as lost).
+  `card_in`/`tally` ↔ `domain/headcount.ts`, shared `sample/headcount_cases.json`.
+  The demo page (`mutawif/sample.ts`) is lazy-loaded so the real page never
+  downloads the sample. No camera capability in the artifact: the demo scanner
+  falls back to "Scan a sample card".
+- The Desktop is iCloud-synced: it can create "name 2.ext" copies. A copied
+  migration breaks run-tests.sh ("already exists"). Before committing, look for
+  `find . -name "* 2.*"` outside node_modules/.venv and delete exact copies.
 - AI analyst (`analyst/`): aggregates only, agreed with Adil. Its tools never
   return names, passports, birth dates, phones or incident descriptions;
   `test_no_tool_lets_a_person_out` enforces it. Key in `backend/.env.local`.

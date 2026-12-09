@@ -12,6 +12,9 @@ Three ways in for staff and integrations, checked in this order:
 3. With DUYUF_DEV_AUTH=1 (tests, curl on this Mac) `X-Duyuf-Tenant: <slug>` is
    accepted, as that operator's administrator. Off by default.
 
+A Mutawif opens their own page with the secret in their link (`Bearer mw_…`,
+`mutawif_link`); the code on their badge (`mv_…`) only says whose badge it is.
+
 A pilgrim comes in a fourth way, to their own Rafeeq page only: the secret on
 their card (`Bearer rfq_…`), checked by `card_holder`. A card opens nothing
 else; on any other route it is just an unknown key.
@@ -38,6 +41,11 @@ from .db import owner_session
 KEY_PREFIX = "dyf_"
 SESSION_PREFIX = "dys_"
 CARD_PREFIX = "rfq_"
+# a personal link asking one person to cover one shift (dispatch/run.py makes them)
+WORK_PREFIX = "wk_"
+# a Mutawif's personal page (their groups and headcounts), and the QR code on their badge (says only who they are)
+MUTAWIF_PREFIX = "mw_"
+BADGE_PREFIX = "mv_"
 SESSION_COOKIE = "duyuf_session"
 CLIENT_HEADER = "x-duyuf-client"
 SESSION_HOURS = float(os.environ.get("DUYUF_SESSION_HOURS", "12") or 12)
@@ -60,19 +68,22 @@ LOCKOUT_WINDOW = timedelta(minutes=15)
 # with a key; give such a key to an administrator account kept for it.
 # Anyone working with pilgrims answers their booking requests; the list of
 # places (and their ratings) is kept by supervisors and administrators.
+# The roster holds people's phone numbers: staff read it to send requests;
+# supervisors and administrators keep it, and approve or switch the dispatcher.
 ROLE_SCOPES: dict[str, frozenset[str]] = {
     "administrator": frozenset({"group:read", "group:write", "pilgrim:read", "pilgrim:write",
                                 "pilgrim:status", "pilgrim:identity", "flight:read", "flight:write",
                                 "incident:read", "incident:write", "analyst:ask", "staff:manage",
                                 "rafeeq:issue", "health:read", "device:write", "booking:read", "booking:write",
-                                "venue:write"}),
+                                "venue:write", "roster:read", "roster:write", "dispatch:approve"}),
     "supervisor": frozenset({"group:read", "group:write", "pilgrim:read", "pilgrim:write",
                              "pilgrim:status", "pilgrim:identity", "flight:read", "flight:write",
                              "incident:read", "incident:write", "analyst:ask", "rafeeq:issue",
-                             "booking:read", "booking:write", "venue:write"}),
+                             "booking:read", "booking:write", "venue:write", "roster:read", "roster:write",
+                             "dispatch:approve"}),
     "staff": frozenset({"group:read", "pilgrim:read", "pilgrim:status", "flight:read",
                         "incident:read", "incident:write", "analyst:ask", "rafeeq:issue",
-                        "booking:read", "booking:write"}),
+                        "booking:read", "booking:write", "roster:read"}),
     "viewer": frozenset({"group:read", "pilgrim:read", "flight:read", "incident:read", "analyst:ask",
                          "booking:read"}),
     "medic": frozenset({"group:read", "pilgrim:read", "flight:read", "incident:read", "incident:write",
@@ -115,6 +126,10 @@ def new_key() -> str:
 def new_card_token() -> str:
     # 18 bytes: as hard to guess as a key, short enough for a QR code a cheap phone reads
     return CARD_PREFIX + secrets.token_urlsafe(18)
+
+
+def new_mutawif_secret(prefix: str) -> str:
+    return prefix + secrets.token_urlsafe(18)
 
 
 def dev_auth_enabled() -> bool:
@@ -275,6 +290,87 @@ def card_holder(request: Request) -> CardHolder:
     if row is None:
         raise HTTPException(401, "this card no longer works; ask your group leader for a new one")
     return CardHolder(**row)
+
+
+@dataclass(frozen=True)
+class WorkerLink:
+    """A person holding the link to one request: they see it, answer it, and say they are there. Nothing else."""
+    tenant_id: str
+    assignment_id: str
+    worker_id: str
+    is_demo: bool
+
+
+def worker_link(request: Request) -> WorkerLink:
+    auth = request.headers.get("authorization", "")
+    token = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+    if not token.startswith(WORK_PREFIX):
+        raise HTTPException(401, "open the link you were sent")
+    with owner_session() as conn:
+        row = conn.execute(
+            """SELECT a.id::text AS assignment_id, a.tenant_id::text, a.worker_id::text, t.is_demo
+                 FROM assignment a JOIN tenant t ON t.id = a.tenant_id
+                WHERE a.token_hash = %s AND a.token IS NOT NULL""", (hash_key(token),)).fetchone()
+    if row is None:
+        raise HTTPException(401, "this link no longer works")
+    return WorkerLink(**row)
+
+
+@dataclass(frozen=True)
+class MutawifLink:
+    """A Mutawif holding their personal link: their own groups, their pilgrims' calls for help,
+    and headcounts. Nothing else."""
+    tenant_id: str
+    mutawif_id: str
+    name: str
+    is_demo: bool
+
+
+def _bearer(request: Request) -> str:
+    auth = request.headers.get("authorization", "")
+    return auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+
+
+def mutawif_link(request: Request) -> MutawifLink:
+    token = _bearer(request)
+    if not token.startswith(MUTAWIF_PREFIX):
+        raise HTTPException(401, "open the link you were sent")
+    with owner_session() as conn:
+        row = conn.execute(
+            """SELECT m.id::text AS mutawif_id, m.tenant_id::text, m.name, t.is_demo,
+                      (m.link_last_used_at IS NULL OR m.link_last_used_at < now() - interval '5 minutes') AS stale
+                 FROM mutawif m JOIN tenant t ON t.id = m.tenant_id
+                WHERE m.link_hash = %s AND m.active""", (hash_key(token),)).fetchone()
+        if row and row.pop("stale"):
+            conn.execute("UPDATE mutawif SET link_last_used_at = now() WHERE id = %s", (row["mutawif_id"],))
+    if row is None:
+        raise HTTPException(401, "this link no longer works; ask the office for a new one")
+    return MutawifLink(**row)
+
+
+def badge_owner(request: Request) -> tuple[str, str]:
+    """(tenant, mutawif) for the code on a badge in use, or 401. Opens nothing: the caller shows who it is."""
+    token = _bearer(request)
+    if not token.startswith(BADGE_PREFIX):
+        raise HTTPException(401, "scan the code on a Mutawif's card")
+    with owner_session() as conn:
+        row = conn.execute("SELECT tenant_id::text, id::text FROM mutawif WHERE card_hash = %s AND active",
+                           (hash_key(token),)).fetchone()
+    if row is None:
+        raise HTTPException(401, "this card is not valid")
+    return row["tenant_id"], row["id"]
+
+
+def card_pilgrim(tenant_id: str, token: str) -> str | None:
+    """The pilgrim whose Rafeeq card this is, within this operator, if it is still in use.
+    Read as the owner: the app role cannot read card hashes."""
+    if not token.startswith(CARD_PREFIX):
+        return None
+    with owner_session() as conn:
+        row = conn.execute("""SELECT pilgrim_id::text FROM rafeeq_card
+                               WHERE token_hash = %s AND tenant_id = %s AND revoked_at IS NULL""",
+                           (hash_key(token), tenant_id)).fetchone()
+    return row["pilgrim_id"] if row else None
 
 
 # ---- signing in and out ----

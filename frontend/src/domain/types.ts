@@ -23,7 +23,10 @@ export type Scope =
   | "device:write"
   | "booking:read"
   | "booking:write"
-  | "venue:write";
+  | "venue:write"
+  | "roster:read"
+  | "roster:write"
+  | "dispatch:approve";
 
 export type Role = "administrator" | "supervisor" | "staff" | "viewer" | "medic";
 
@@ -57,6 +60,11 @@ export interface Group {
   departure_date: string | null;
   leader_name: string | null;
   leader_phone: string | null;
+  /** the Mutawif who travels with the group, if one is named */
+  mutawif_id?: string | null;
+  mutawif_name?: string | null;
+  mutawif_name_ar?: string | null;
+  mutawif_phone?: string | null;
   pilgrims: number;
   by_status: Partial<Record<Status, number>>;
 }
@@ -231,6 +239,8 @@ export interface LoadRow {
   need: Resources;
   have: Resources;
   short: Shortfall[];
+  /** asked from the roster but not yet said yes: covered on paper, not confirmed */
+  waiting?: Shortfall[];
 }
 
 export interface Arrivals {
@@ -256,6 +266,8 @@ export interface Shift {
   note: string | null;
   created_by: string;
   created_at: string;
+  /** manual: typed in by staff; roster: filled by asking people from the roster */
+  source?: "manual" | "roster";
 }
 
 export interface NewShift {
@@ -317,7 +329,7 @@ export interface NewGroup {
 
 export type GroupChange = Partial<
   Pick<NewGroup, "name" | "arrival_date" | "departure_date" | "leader_name" | "leader_phone"> &
-    Pick<Group, "meeting_name" | "meeting_lat" | "meeting_lon">
+    Pick<Group, "meeting_name" | "meeting_lat" | "meeting_lon" | "mutawif_id">
 >;
 
 export interface NewPilgrim {
@@ -730,4 +742,126 @@ export interface StaffBooking {
   group_code: string;
   group_id: string;
   history?: { kind: string; note: string | null; actor: string; at: string }[];
+}
+
+/* ---- the roster and the dispatcher ---- */
+
+export interface Worker {
+  id: string;
+  name: string;
+  name_ar: string | null;
+  phone: string;
+  roles: import("./dispatch").Role[];
+  languages: string[];
+  airports: string[];
+  max_hours_week: number;
+  active: boolean;
+  note: string | null;
+  /** requests they hold now (asked, accepted, there) */
+  holding: number;
+}
+
+export type NewWorker = Omit<Worker, "id" | "holding">;
+export type WorkerChange = Partial<NewWorker>;
+
+export interface DispatchSettings {
+  mode: import("./dispatch").DispatchMode;
+  horizon_hours: number;
+  answer_minutes: number;
+  updated_by: string | null;
+  updated_at: string | null;
+}
+
+export interface DispatchPlanItem {
+  airport: string;
+  kind: import("./dispatch").Role;
+  language: string | null;
+  start: string;
+  end: string;
+  short: number;
+  shift_id: string | null;
+  ask: string[];
+  missing: number;
+  people: { id: string; name: string }[];
+}
+
+export interface DispatchPlan {
+  id: string;
+  items: DispatchPlanItem[];
+  made_by: string;
+  made_at: string;
+}
+
+export interface DispatchRequest {
+  id: string;
+  status: import("./dispatch").RequestStatus;
+  message: string;
+  asked_by: string;
+  asked_at: string;
+  answer_by: string;
+  sent_at: string | null;
+  answered_at: string | null;
+  arrived_at: string | null;
+  worker_id: string;
+  name: string;
+  name_ar: string | null;
+  phone: string;
+  shift_id: string;
+  airport: string;
+  kind: import("./dispatch").Role;
+  language: string | null;
+  starts_at: string;
+  ends_at: string;
+  /** the personal link; null once the shift is over */
+  link: string | null;
+}
+
+export interface DispatchView {
+  settings: DispatchSettings;
+  plan: DispatchPlan | null;
+  requests: DispatchRequest[];
+  /** the SMS/WhatsApp provider sending requests; null: staff send them */
+  provider: string | null;
+}
+
+export interface DispatchNote {
+  summary: string | null;
+  items: { gap: number; note: string }[];
+  model: string | null;
+}
+
+/** A Mutawif: the guide who travels with groups. Their link and badge are shown once, when made. */
+export interface Mutawif {
+  id: string;
+  name: string;
+  name_ar: string | null;
+  phone: string;
+  languages: string[];
+  /** a small JPEG as a data URL, for the badge */
+  photo: string | null;
+  active: boolean;
+  note: string | null;
+  link_issued_at: string | null;
+  link_last_used_at: string | null;
+  card_issued_at: string | null;
+  groups: { id: string; code: string; name: string }[];
+}
+
+export type NewMutawif = Pick<Mutawif, "name" | "name_ar" | "phone" | "languages" | "photo" | "active" | "note">;
+export type MutawifChange = Partial<NewMutawif>;
+
+/** A count of a group, as the staff screen shows it; `missing` only on the newest. */
+export interface Headcount {
+  id: string;
+  group_id: string;
+  place: import("./headcount").Place;
+  note: string | null;
+  expected: number;
+  here: number;
+  started_by: string;
+  started_at: string;
+  finished_at: string | null;
+  reported: number | null;
+  mutawif: string | null;
+  missing: { id: string; full_name: string; full_name_ar: string | null }[];
 }

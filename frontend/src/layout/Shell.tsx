@@ -21,8 +21,11 @@ export function Shell() {
   const canManage = useCan("staff:manage");
   const canHealth = useCan("health:read");
   const canBookings = useCan("booking:read");
+  const canRoster = useCan("roster:read");
   const nav = [
-    ...NAV.slice(0, 5),
+    ...NAV.slice(0, 3),
+    ...(canRoster ? [{ to: "/mutawifs", label: "Mutawifs", end: false }] : []),
+    ...NAV.slice(3, 5),
     ...(canHealth ? [{ to: "/health", label: "Health", end: false }] : []),
     ...(canBookings ? [{ to: "/bookings", label: "Bookings", end: false }] : []),
     ...NAV.slice(5),

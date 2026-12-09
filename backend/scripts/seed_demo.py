@@ -50,9 +50,12 @@ def seed(reset: bool = False) -> dict:
                                 (tid,)).fetchone()["n"]
         if existing and not reset:
             raise SystemExit(f"{op['slug']} already holds {existing} groups; pass --reset to reload")
-        for table in ("health_alert", "vital_reading", "water_log", "pilgrim_location", "pilgrim_consent",
+        for table in ("headcount_mark", "headcount",
+                      "assignment", "dispatch_plan", "dispatch_setting", "worker",
+                      "booking_event", "booking", "venue", "return_leg",
+                      "health_alert", "vital_reading", "water_log", "pilgrim_location", "pilgrim_consent",
                       "incident_event", "incident", "rafeeq_card", "pilgrim_event", "pilgrim", "flight_event", "flight",
-                      "pilgrim_group", "resource_shift"):
+                      "pilgrim_group", "mutawif", "resource_shift"):
             conn.execute(f"""DELETE FROM {table} x USING tenant t
                               WHERE x.tenant_id = t.id AND t.id = %s AND t.is_demo""", (tid,))
         fid = {}
@@ -174,6 +177,41 @@ def seed(reset: bool = False) -> dict:
             if b["status"] != "requested":
                 conn.execute("""INSERT INTO booking_event (tenant_id, booking_id, kind, actor, at)
                                 VALUES (%s, %s, %s, 'Demo load', now() - interval '20 minutes')""", (tid, bid, b["status"]))
+        # The roster, for the dispatcher (which starts on Approve: it proposes, a supervisor approves).
+        # The demo looks three days ahead, so its first plan has both kinds of gap: one the roster covers, one it cannot.
+        conn.execute("INSERT INTO dispatch_setting (tenant_id, mode, horizon_hours, updated_by) "
+                     "VALUES (%s, 'approve', 72, 'Demo load')", (tid,))
+        for w in data.get("workers", []):
+            conn.execute("""INSERT INTO worker (tenant_id, name, name_ar, phone, roles, languages, airports)
+                            VALUES (%(t)s, %(name)s, %(name_ar)s, %(phone)s, %(roles)s, %(languages)s, %(airports)s)""",
+                         {**w, "t": tid})
+        # Mutawifs and the groups they guide; a headcount already taken.
+        for m in data.get("mutawifs", []):
+            mid = conn.execute("""INSERT INTO mutawif (tenant_id, name, name_ar, phone, languages)
+                                  VALUES (%(t)s, %(name)s, %(name_ar)s, %(phone)s, %(languages)s) RETURNING id""",
+                               {**m, "t": tid}).fetchone()["id"]
+            for code in m["groups"]:
+                conn.execute("UPDATE pilgrim_group SET mutawif_id = %s WHERE id = %s", (mid, gid[code]))
+        for h in data.get("headcounts", []):
+            members = [pid for (code, _), pid in sorted(by_place.items(), key=lambda kv: kv[0][1])
+                       if code == h["group_code"]]
+            on = [r["id"] for r in conn.execute(
+                "SELECT id FROM pilgrim WHERE id = ANY(%s) AND status <> 'departed'", (members,)).fetchall()]
+            absent = {by_place[(h["group_code"], i)] for i in h["absent"]}
+            hid = conn.execute(
+                """INSERT INTO headcount (tenant_id, group_id, mutawif_id, place, note, expected, started_by,
+                                          started_at, finished_at, here, reported)
+                   SELECT %s, g.id, g.mutawif_id, %s, %s, %s, 'Mutawif ' || m.name || ', on Duyuf',
+                          now() - make_interval(mins => %s), now() - make_interval(mins => %s), %s, 0
+                     FROM pilgrim_group g JOIN mutawif m ON m.id = g.mutawif_id WHERE g.id = %s
+                   RETURNING id""",
+                (tid, h["place"], h["note"], len(on), h["minutes_ago"] + 6, h["minutes_ago"],
+                 len([p for p in on if p not in absent]), gid[h["group_code"]])).fetchone()["id"]
+            for pid in on:
+                if pid not in absent:
+                    conn.execute("""INSERT INTO headcount_mark (tenant_id, headcount_id, pilgrim_id, how, marked_at)
+                                    VALUES (%s, %s, %s, 'scan', now() - make_interval(mins => %s))""",
+                                 (tid, hid, pid, h["minutes_ago"] + 3))
         # Health readings and places, from pilgrims who agreed; times counted back from now.
         for v in data.get("vitals", []):
             pid = by_place[(v["group_code"], v["pilgrim_index"])]

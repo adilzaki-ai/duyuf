@@ -18,8 +18,10 @@ def _rows(conn, where: str = "", params: tuple = ()) -> list[dict]:
         SELECT g.id::text, g.code, g.name, g.kind, g.season, g.origin_country,
                g.arrival_date, g.departure_date, g.leader_name, g.leader_phone,
                g.meeting_name, g.meeting_lat, g.meeting_lon,
+               g.mutawif_id::text, m.name AS mutawif_name, m.name_ar AS mutawif_name_ar, m.phone AS mutawif_phone,
                coalesce(c.total, 0) AS pilgrims, coalesce(c.by_status, '{{}}') AS by_status
           FROM pilgrim_group g
+          LEFT JOIN mutawif m ON m.id = g.mutawif_id
           LEFT JOIN LATERAL (
                 SELECT sum(n)::int AS total, jsonb_object_agg(status, n) AS by_status
                   FROM (SELECT status, count(*)::int AS n FROM pilgrim
@@ -51,6 +53,8 @@ class GroupPatch(BaseModel):
     departure_date: date | None = None
     leader_name: str | None = None
     leader_phone: str | None = None
+    # the Mutawif who travels with the group (routers/mutawif.py); null: none
+    mutawif_id: str | None = None
 
 
 @router.get("")
